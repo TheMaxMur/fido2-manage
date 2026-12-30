@@ -1,0 +1,35 @@
+name: Virtual security key on Linux
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install QEMU
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86
+
+      - name: Build fido2-manage, rsk-emu and the guest
+        run: |
+          mkdir -p "$RUNNER_TEMP/rs-key"
+          docker run --rm --platform linux/amd64 \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/source,readonly" \
+            --mount "type=bind,src=$RUNNER_TEMP/rs-key,dst=/out" \
+            rust:1.99-bookworm bash /source/ci/rs-key/build.sh
+
+      - name: List eight passkeys and delete one over USB/IP
+        run: bash ci/rs-key/run.sh "$RUNNER_TEMP/rs-key"

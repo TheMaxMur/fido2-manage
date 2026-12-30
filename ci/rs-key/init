@@ -1,0 +1,24 @@
+#!/bin/busybox sh
+# Runs as PID 1 inside the disposable guest.
+set -eu
+[ "$$" = 1 ] || exit 1
+export PATH=/bin:/usr/bin
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+exec </dev/console >/dev/console 2>&1
+trap 'poweroff -f' EXIT
+mkdir -p /var/run/vhci_hcd
+ip link set lo up
+while read -r module; do insmod "$module"; done </modules
+rsk-emu raw --usbip 127.0.0.1:3240 --fido-port 0 --ccid-port 0 >/tmp/emu.log 2>&1 &
+emu=$!
+for _ in $(seq 1 50); do
+    kill -0 "$emu" || { cat /tmp/emu.log; exit 1; }
+    if usbip list -r 127.0.0.1 2>/dev/null | grep -q rsk-emu; then break; fi
+    sleep 0.1
+done
+usbip attach -r 127.0.0.1 -b rsk-emu
+python3 -Bu /test.py
+echo RSKEY_INVENTORY_OK
