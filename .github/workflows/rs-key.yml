@@ -14,9 +14,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      # deps/libfido2 has a gitlink but no .gitmodules entry. Auth cleanup in
+      # actions/checkout walks submodules even when submodule checkout is off.
+      - name: Fetch the public checkout without credentials
+        run: |
+          git init --quiet .
+          git fetch --depth=1 --no-tags --no-recurse-submodules \
+            "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --detach --no-recurse-submodules FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
       - name: Install QEMU
         run: |
